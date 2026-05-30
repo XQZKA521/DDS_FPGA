@@ -10,13 +10,14 @@ module UartByteRX #(
     output reg        irq        // 接收完成一个字节的单时钟周期脉冲
 );
 
-    localparam BPS_CNT = CLK_FREQ / baud_rate;
+    localparam BPS_CNT      = CLK_FREQ / baud_rate;
+    localparam HALF_BPS_CNT = BPS_CNT / 2;
     
     reg        rx_d0, rx_d1, rx_d2;
     wire       rx_fall;
     reg [15:0] clk_cnt;
     reg [3:0]  bit_cnt;
-    reg        rx_flag;
+    reg        rx_busy;
     reg [7:0]  rx_temp;
 
     always @(posedge clk_50M or negedge rst_n) begin
@@ -26,50 +27,64 @@ module UartByteRX #(
     assign rx_fall = rx_d2 & ~rx_d1;
 
     always @(posedge clk_50M or negedge rst_n) begin
-        if (!rst_n) rx_flag <= 1'b0;
-        else if (rx_fall) rx_flag <= 1'b1;
-        else if (bit_cnt == 4'd9 && clk_cnt == BPS_CNT/2) rx_flag <= 1'b0;
-    end
-
-    always @(posedge clk_50M or negedge rst_n) begin
         if (!rst_n) begin
             clk_cnt   <= 16'd0;
             bit_cnt   <= 4'd0;
+            rx_busy   <= 1'b0;
             rx_temp   <= 8'd0;
             data_byte <= 8'd0;
             irq       <= 1'b0;
-        end else if (rx_flag) begin
-            if (clk_cnt < BPS_CNT - 1) begin
-                clk_cnt <= clk_cnt + 1'b1;
-                irq     <= 1'b0;
-            end else begin
-                clk_cnt <= 16'd0;
-                bit_cnt <= bit_cnt + 1'b1;
-            end
-
-            if (clk_cnt == BPS_CNT/2) begin
-                case (bit_cnt)
-                    4'd1: rx_temp[0] <= rx_d2;
-                    4'd2: rx_temp[1] <= rx_d2;
-                    4'd3: rx_temp[2] <= rx_d2;
-                    4'd4: rx_temp[3] <= rx_d2;
-                    4'd5: rx_temp[4] <= rx_d2;
-                    4'd6: rx_temp[5] <= rx_d2;
-                    4'd7: rx_temp[6] <= rx_d2;
-                    4'd8: rx_temp[7] <= rx_d2;
-                    4'd9: begin 
-                        data_byte <= rx_temp;
-                        irq       <= 1'b1; 
-                    end
-                    default: irq <= 1'b0;
-                endcase
-            end else begin
-                irq <= 1'b0;
-            end
         end else begin
-            clk_cnt <= 16'd0;
-            bit_cnt <= 4'd0;
-            irq     <= 1'b0;
+            irq <= 1'b0;
+
+            if (!rx_busy) begin
+                clk_cnt <= 16'd0;
+                bit_cnt <= 4'd0;
+
+                if (rx_fall) begin
+                    rx_busy <= 1'b1;
+                end
+            end else begin
+                if (clk_cnt < BPS_CNT - 1) begin
+                    clk_cnt <= clk_cnt + 1'b1;
+                end else begin
+                    clk_cnt <= 16'd0;
+                    bit_cnt <= bit_cnt + 1'b1;
+                end
+
+                if (clk_cnt == HALF_BPS_CNT) begin
+                    case (bit_cnt)
+                        4'd0: begin
+                            // Start bit must still be low at its midpoint.
+                            if (rx_d2 != 1'b0) begin
+                                rx_busy <= 1'b0;
+                                clk_cnt <= 16'd0;
+                                bit_cnt <= 4'd0;
+                            end
+                        end
+                        4'd1: rx_temp[0] <= rx_d2;
+                        4'd2: rx_temp[1] <= rx_d2;
+                        4'd3: rx_temp[2] <= rx_d2;
+                        4'd4: rx_temp[3] <= rx_d2;
+                        4'd5: rx_temp[4] <= rx_d2;
+                        4'd6: rx_temp[5] <= rx_d2;
+                        4'd7: rx_temp[6] <= rx_d2;
+                        4'd8: rx_temp[7] <= rx_d2;
+                        4'd9: begin
+                            rx_busy <= 1'b0;
+                            clk_cnt <= 16'd0;
+                            bit_cnt <= 4'd0;
+
+                            // Only accept the byte when the stop bit is valid.
+                            if (rx_d2 == 1'b1) begin
+                                data_byte <= rx_temp;
+                                irq       <= 1'b1;
+                            end
+                        end
+                        default: ;
+                    endcase
+                end
+            end
         end
     end
 endmodule
