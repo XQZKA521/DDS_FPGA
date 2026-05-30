@@ -102,6 +102,9 @@ $RECYCLE.BIN/
 .vscode/
 .idea/
 
+# Quartus 工作区文件
+*.qws
+
 # 编译产物（通用）
 *.exe
 *.out
