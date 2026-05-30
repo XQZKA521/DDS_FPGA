@@ -1,0 +1,108 @@
+# ==========================================
+# Quartus II / Prime 忽略规则
+# ==========================================
+
+# 编译中间文件和数据库
+db/
+incremental_db/
+greybox_tmp/
+
+# 编译输出（可重新生成）
+output_files/
+
+# 仿真工作库
+work/
+
+# Quartus 生成的临时/缓存文件
+*.qdb
+*.qpg
+*.qtl
+*.logdb
+*.rdb
+*.ddb
+*.cdb
+*.hdb
+*.ammdb
+*.rcfdb
+*.kpt
+*.rpt
+*.qmsg
+*.smsg
+*.summary
+*.done
+*.jdi
+*.pin
+*.cdf
+*.sld
+*.bpm
+*.flock
+*.hsd
+*.dpi
+*.rst
+
+# SignalTap 生成文件（按需保留 .stp 源文件）
+*.sci
+*.sig
+
+# 备份文件
+*.bak
+
+# SOPC Builder 生成
+*.sopcinfo
+
+# ==========================================
+# Keil MDK / ARM 忽略规则
+# ==========================================
+
+# 编译输出目录
+**/Output/
+**/Listings/
+**/Objects/
+
+# Keil 编译产物
+*.o
+*.d
+*.axf
+*.lnp
+*.dep
+*.htm
+*.map
+*.htm
+*.build_log.htm
+*.crf
+*.tra
+*.iex
+*.fed
+*.lst
+*.sct
+
+# Keil 临时文件
+*.uvguix.*
+*.uvoptx
+
+# ==========================================
+# 通用忽略规则
+# ==========================================
+
+# Windows 系统文件
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS 系统文件
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# 编辑器 / IDE 临时文件
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# 编译产物（通用）
+*.exe
+*.out
+*.bin
