@@ -24,6 +24,7 @@ module DDS(
     reg [31:0] dds_fre_m;
     reg [1:0]  dds_mod_type;
     reg [15:0] dds_am_depth;
+    reg [15:0] dds_fm_dev_hz;
 
     always @(posedge clk_50M or negedge rst_n) begin
         if (!rst_n) begin
@@ -31,6 +32,7 @@ module DDS(
             dds_fre_m    <= 32'd1000;
             dds_mod_type <= 2'b00;
             dds_am_depth <= 16'd16384;
+            dds_fm_dev_hz <= 16'd5000;
         end else if (rx_irq) begin
             case (ctrl_addr)
                 8'h01: dds_fre_c[15:0]  <= ctrl_value;
@@ -39,6 +41,7 @@ module DDS(
                 8'h04: dds_am_depth     <= ctrl_value;
                 8'h05: dds_fre_m[15:0]  <= ctrl_value;
                 8'h06: dds_fre_m[31:16] <= ctrl_value;
+                8'h07: dds_fm_dev_hz    <= ctrl_value;
                 default: ;
             endcase
         end
@@ -52,7 +55,7 @@ module DDS(
         .fre_c        (dds_fre_c),
         .fre_m        (dds_fre_m),
         .mod_type     (dds_mod_type),
-        .fm_dev_coeff (16'd100),
+        .fm_dev_hz    (dds_fm_dev_hz),
         .am_depth     (dds_am_depth),
         .signal_out   (internal_signal)
     );
