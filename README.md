@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # FPGA DDS 信号发生器
 
 基于 Cyclone IV FPGA 的 DDS（直接数字频率合成）信号发生器，支持正弦波（CW）、调幅（AM）和调频（FM）三种输出模式，通过 UART 串口实时控制参数。
@@ -119,3 +120,6 @@
 ## License
 
 MIT
+=======
+基于MSPM0G3519和FPGA的DDS信号发生器的FPGA部分
+>>>>>>> 4e1700362307224c3046e1137a825cccdbde6003
