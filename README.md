@@ -1,125 +1,74 @@
-<<<<<<< HEAD
-# FPGA DDS 信号发生器
+# FPGA DDS Signal Generator
 
-基于 Cyclone IV FPGA 的 DDS（直接数字频率合成）信号发生器，支持正弦波（CW）、调幅（AM）和调频（FM）三种输出模式，通过 UART 串口实时控制参数。
+基于 Cyclone IV FPGA 的 DDS 信号发生器，支持 CW、AM、FM、ASK、PSK 输出模式，通过 UART 串口实时控制参数。ASK/PSK 使用固定 100 kHz 载波和 10 kbps PRBS 二进制基带序列。
 
-## 硬件平台
+## Hardware
 
-| 项目 | 型号 |
-|------|------|
-| FPGA | Intel Cyclone IV E — EP4CE6F17C8 |
-| DAC | DAC904（14-bit） |
-| 系统时钟 | 50 MHz |
+| Item | Model |
+|------|-------|
+| FPGA | Intel Cyclone IV E EP4CE6F17C8 |
+| DAC | DAC904, 14-bit |
+| System clock | 50 MHz |
 
-## 功能特性
+## Features
 
-- **CW 正弦波**：频率可调，默认 2000 Hz
-- **AM 调幅**：载波频率 + 调制频率 + 调制深度可调，默认载波 2000 Hz、调制 1000 Hz、深度 100%
-- **FM 调频**：载波频率 + 调制频率 + 最大频偏可调，频偏上限 10000 Hz
-- **UART 控制**：921600 波特率，6 字节帧协议，支持运行时实时修改所有参数
+- CW：正弦波输出，默认 2000 Hz，可由 MCU 设置频率。
+- AM：载波频率、调制频率、调制深度可设置。
+- FM：载波频率、调制频率、频偏可设置。
+- ASK：固定 100 kHz 载波，10 kbps PRBS 基带，码元 1 输出载波，码元 0 输出 DAC 中点。
+- PSK：固定 100 kHz 载波，10 kbps PRBS 基带，码元 0/1 相位相差 180 度。
+- 全局输出幅度：通过寄存器 `0x08` 设置，所有模式最终输出都以 DAC 中点为中心缩放。
+- `baseband_out`：输出当前 PRBS 基带码元，便于示波器或逻辑分析仪观察；当前未在 `DDS.qsf` 中绑定物理管脚。
 
-## 系统架构
+## UART Protocol
 
-```
-                 ┌──────────────┐
-   UART RX ────▶│ UartFrameRX  │──── 24-bit frame ────┐
-   (921600)      │              │                       │
-                 └──────────────┘                       ▼
-                                              ┌─────────────────┐
-                                              │   DDS Top (DDS) │
-                                              │                 │
-                                              │ 寄存器解析/控制   │
-                                              └────────┬────────┘
-                                                       │
-                                                       ▼
-                                              ┌─────────────────┐
-                                              │  DDS_Modulation  │
-                                              │                 │
-                                              │ ┌─────────────┐ │
-                                              │ │ 调制信号 DDS  │ │──▶ sin(调制)
-                                              │ └─────────────┘ │
-                                              │                 │
-                                              │ ┌─────────────┐ │
-                                              │ │ 载波信号 DDS  │ │──▶ sin(载波)
-                                              │ └─────────────┘ │
-                                              │                 │
-                                              │ AM / FM / CW 选择│
-                                              └────────┬────────┘
-                                                       │
-                                                       ▼
-                                              ┌─────────────────┐
-                                              │  DAC904 (14-bit) │
-                                              └─────────────────┘
+Frame format:
+
+```text
+[data_hi] [data_lo] [addr] [0xFF] [0xFF] [0xFF]
 ```
 
-## 模块说明
+Baud rate: `921600`, 8N1.
 
-| 文件 | 说明 |
-|------|------|
-| [DDS.v](DDS.v) | 顶层模块：UART 帧解析、控制寄存器、模块例化 |
-| [DDS_Modulation.v](DDS_Modulation.v) | DDS 调制核心：载波/调制信号相位累加、AM/FM/CW 输出选择 |
-| [UartFrameRX.v](UartFrameRX.v) | UART 帧接收器：6 字节协议解析，提取 24-bit 数据帧 |
-| [UartByteRX.v](UartByteRX.v) | UART 字节接收器：波特率可配置，标准 8N1 |
-| [rom_sin.v](rom_sin.v) | 正弦波 ROM 查找表（Quartus IP，4096×16-bit） |
-| [Sin.mif](Sin.mif) | 正弦波初始化数据 |
+| Address | Register | Description |
+|---------|----------|-------------|
+| `0x01` | `dds_fre_c[15:0]` | Carrier frequency low 16 bits |
+| `0x02` | `dds_fre_c[31:16]` | Carrier frequency high 16 bits |
+| `0x03` | `dds_mod_type[2:0]` | `0`=CW, `1`=AM, `2`=FM, `3`=ASK, `4`=PSK |
+| `0x04` | `dds_am_depth[15:0]` | AM depth, `0` to `32768` means 0% to 100% |
+| `0x05` | `dds_fre_m[15:0]` | Modulation frequency low 16 bits |
+| `0x06` | `dds_fre_m[31:16]` | Modulation frequency high 16 bits |
+| `0x07` | `dds_fm_dev_hz[15:0]` | FM deviation in Hz, limited to 10000 Hz |
+| `0x08` | `dds_output_amp[15:0]` | Global output amplitude, `0` to `32768` means 0% to 100% |
 
-## UART 控制协议
+## Modules
 
-**帧格式（6 字节）：**
+| File | Description |
+|------|-------------|
+| `DDS.v` | Top module: UART frame decode, control registers, DAC and baseband outputs |
+| `DDS_Modulation.v` | DDS modulation core for CW/AM/FM/ASK/PSK |
+| `UartFrameRX.v` | 6-byte UART frame parser |
+| `UartByteRX.v` | UART byte receiver |
+| `rom_sin.v` | 4096 x 16-bit sine ROM |
+| `Sin.mif` | Sine ROM initialization data |
 
-```
-[数据高8位] [数据低8位] [地址] [0xFF] [0xFF] [0xFF]
-```
+## Pin Notes
 
-**寄存器地址映射：**
+Existing assigned pins:
 
-| 地址 | 参数 | 说明 |
-|------|------|------|
-| `0x01` | `dds_fre_c[15:0]` | 载波频率（低 16 位） |
-| `0x02` | `dds_fre_c[31:16]` | 载波频率（高 16 位） |
-| `0x03` | `dds_mod_type[1:0]` | 调制类型：`00`=CW, `01`=AM, `10`=FM |
-| `0x04` | `dds_am_depth[15:0]` | AM 调制深度（0\~32768，对应 0%\~100%） |
-| `0x05` | `dds_fre_m[15:0]` | 调制频率（低 16 位） |
-| `0x06` | `dds_fre_m[31:16]` | 调制频率（高 16 位） |
-| `0x07` | `dds_fm_dev_hz[15:0]` | FM 最大频偏（Hz，上限 10000） |
+| Signal | FPGA pin | Description |
+|--------|----------|-------------|
+| `clk_50M` | `PIN_E1` | 50 MHz clock |
+| `rst_n` | `PIN_J14` | Active-low reset |
+| `RX` | `PIN_B16` | UART RX |
+| `dac904_clk` | `PIN_C6` | DAC clock |
+| `dac904_data[13:0]` | see `DDS.qsf` | DAC data bus |
 
-## 引脚分配
+`baseband_out` is intentionally left without a location assignment. Bind it manually in Quartus when the target observation pin is chosen.
 
-| 信号 | FPGA 引脚 | 说明 |
-|------|-----------|------|
-| `clk_50M` | PIN_E1 | 50 MHz 系统时钟 |
-| `rst_n` | PIN_J14 | 复位（低有效） |
-| `RX` | PIN_B16 | UART 接收 |
-| `dac904_clk` | PIN_C6 | DAC 时钟 |
-| `dac904_data[0]` ~ `dac904_data[13]` | PIN_B6 ~ PIN_B13 | DAC 14-bit 数据总线 |
+## Build
 
-## 开发环境
-
-- **Quartus Prime** 18.1 Standard Edition
-- **目标器件**：Cyclone IV E — EP4CE6F17C8
-- **综合/布局布线**：Quartus 默认流程
-
-## 使用方法
-
-1. 用 Quartus Prime 18.1 打开 `DDS.qpf`
-2. 编译（Processing → Start Compilation）
-3. 通过 USB-Blaster 下载 SOF 到 FPGA
-4. 使用串口工具（波特率 921600，8N1）发送控制帧
-
-**示例：设置载波频率为 5000 Hz（0x1388）**
-
-```
-发送字节：0x00 0x13 0x88 0x01 0xFF 0xFF 0xFF
-                              ↑ 地址=0x01，写载波频率低16位
-```
-
-## 相关仓库
-
-此项目的 MCU 上位机控制代码（基于 MSPM0G3519 + OLED 显示）位于 `Code/` 目录。
-
-## License
-
-MIT
-=======
-基于MSPM0G3519和FPGA的DDS信号发生器的FPGA部分
->>>>>>> 4e1700362307224c3046e1137a825cccdbde6003
+1. Open `DDS.qpf` in Quartus Prime 18.1 Standard Edition.
+2. Start compilation.
+3. Download the generated SOF through USB-Blaster.
+4. Use the MCU firmware or a UART tool to send control frames.
